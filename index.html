@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MG's Bachelorette</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --cell: min(34px, calc((100vw - 24px) / 10));
+  --pink: #d63384;
+  --gold: #c9a730;
+  --green: #27ae60;
+}
+
+body {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  background: linear-gradient(160deg, #fce4ec 0%, #fdf8fb 60%, #fce4ec 100%);
+  min-height: 100vh;
+  padding: 14px;
+  color: #333;
+}
+
+/* ── Header ── */
+header { text-align: center; margin-bottom: 12px; }
+header h1 {
+  font-size: clamp(1.1em, 5vw, 1.6em);
+  color: var(--pink);
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+/* ── Progress dots ── */
+.prog-wrap {
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px; margin-bottom: 10px;
+}
+.dots { display: flex; gap: 5px; }
+.dot {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #ddd;
+  transition: background 0.3s, transform 0.3s;
+}
+.dot.done  { background: var(--green); }
+.dot.cur   { background: var(--pink); transform: scale(1.35); }
+.prog-lbl  { font-size: 0.78em; color: #bbb; min-width: 28px; }
+
+/* ── Hint ── */
+.hint {
+  text-align: center; font-size: 0.76em; color: #bbb;
+  margin-bottom: 10px;
+}
+.hint em {
+  font-style: normal; font-weight: 600;
+  background: #ffd6eb; color: var(--pink);
+  padding: 2px 7px; border-radius: 8px;
+}
+
+/* ── Grid ── */
+.grid-wrap { display: flex; justify-content: center; margin-bottom: 14px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(10, var(--cell));
+  grid-template-rows: repeat(8, var(--cell));
+  gap: 2px;
+  background: #aaa;
+  border: 2px solid #aaa;
+  border-radius: 7px;
+  overflow: hidden;
+}
+.cell {
+  width: var(--cell); height: var(--cell);
+  position: relative; background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.25s;
+  overflow: hidden;
+}
+.cell.blk  { background: #282828; }
+.cell.vc   { background: #ffd6eb; }
+
+/* active = current word being solved */
+.cell.act  { background: #fff9c4 !important; box-shadow: inset 0 0 0 2px #f0c030; }
+.cell.vc.act { background: #ffc4dc !important; box-shadow: inset 0 0 0 2px var(--pink); }
+
+/* solved = word done */
+.cell.slv .ltr  { color: var(--green); }
+.cell.vc.slv .ltr { color: #c0392b; }
+
+.cell .num {
+  position: absolute; top: 1px; left: 2px; z-index: 1;
+  font-size: max(6px, calc(var(--cell) * 0.2));
+  color: #ccc; font-weight: 400; line-height: 1;
+  pointer-events: none;
+}
+.cell .ltr {
+  font-size: max(12px, calc(var(--cell) * 0.5));
+  font-weight: 700; line-height: 1;
+  transition: color 0.3s;
+}
+@keyframes pop {
+  0%   { transform: scale(1); }
+  45%  { transform: scale(1.5); }
+  100% { transform: scale(1); }
+}
+.ltr.pop { animation: pop 0.35s ease; }
+
+/* ── Clue card ── */
+.card {
+  background: white; border-radius: 16px;
+  padding: 16px; margin-bottom: 14px;
+  box-shadow: 0 3px 16px rgba(214,51,132,0.14);
+  transition: opacity 0.22s, transform 0.22s;
+}
+.card.off { opacity: 0; transform: translateY(14px); pointer-events: none; }
+
+.card-head {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin-bottom: 13px;
+}
+.badge {
+  background: var(--gold); color: white;
+  font-weight: 700; font-size: 0.82em;
+  padding: 4px 10px; border-radius: 10px;
+  white-space: nowrap; flex-shrink: 0;
+}
+.clue-txt { font-size: 0.92em; line-height: 1.45; color: #444; }
+
+/* ── Letter boxes ── */
+.boxes {
+  display: flex; gap: 5px;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+.box {
+  height: 46px;
+  width: min(44px, calc((100vw - 80px) / var(--bl, 7)));
+  border: 2px solid #e0e0e0; border-radius: 9px;
+  text-align: center;
+  font-size: 1.25em; font-weight: 700; color: #333;
+  background: #fafafa;
+  text-transform: uppercase;
+  outline: none; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  caret-color: transparent;
+  transition: border-color 0.18s, background 0.18s;
+}
+.box:focus  { border-color: var(--pink); background: #fff5f9; }
+.box.filled { border-color: #ccc; background: #fff; }
+.box.ok     { border-color: var(--green); background: #eafaf1; color: var(--green); }
+.box.err    { border-color: #e74c3c; background: #fdecea; color: #e74c3c; }
+
+@keyframes shake {
+  0%,100% { transform: translateX(0); }
+  20%  { transform: translateX(-7px); }
+  40%  { transform: translateX( 7px); }
+  60%  { transform: translateX(-4px); }
+  80%  { transform: translateX( 4px); }
+}
+.shk { animation: shake 0.4s ease; }
+
+.fb {
+  text-align: center; font-size: 0.84em; min-height: 20px;
+  font-weight: 600; color: #e74c3c;
+}
+.fb.ok { color: var(--green); }
+
+/* ── Reveal ── */
+.reveal {
+  display: none; text-align: center;
+  background: white; border-radius: 16px;
+  padding: 28px 16px;
+  box-shadow: 0 6px 28px rgba(214,51,132,0.22);
+  margin-top: 6px;
+}
+.reveal.on {
+  display: block;
+  animation: bigpop .6s cubic-bezier(.17,.89,.32,1.28) both;
+}
+@keyframes bigpop {
+  from { transform: scale(0.75); opacity: 0; }
+  to   { transform: scale(1);    opacity: 1; }
+}
+.reveal .emo   { font-size: 2em; margin: 6px 0; }
+.reveal p      { color: #666; font-size: 0.9em; line-height: 1.6; }
+.reveal-word   {
+  font-size: 2.2em; font-weight: 900;
+  color: var(--pink); letter-spacing: 7px;
+  margin: 14px 0;
+}
+.reveal .tag   { font-weight: 700; color: var(--pink); margin-top: 10px; }
+
+/* ── Confetti layer ── */
+.cfx { display:none; position:fixed; inset:0; pointer-events:none; overflow:hidden; z-index:999; }
+.cfx.on { display:block; }
+.cp {
+  position: absolute; top: -20px; font-size: 1.3em;
+  animation: fall linear forwards;
+}
+@keyframes fall {
+  to { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+}
+</style>
+</head>
+<body>
+
+<div class="cfx" id="cfx"></div>
+
+<header>
+  <h1>💍 MG's Bachelorette 🥂</h1>
+</header>
+
+<div class="prog-wrap">
+  <div class="dots" id="dots"></div>
+  <span class="prog-lbl" id="prog-lbl">0/8</span>
+</div>
+
+<p class="hint">La colonna <em>rosa</em> nasconde la destinazione ↓</p>
+
+<div class="grid-wrap">
+  <div class="grid" id="grid"></div>
+</div>
+
+<div class="card off" id="card">
+  <div class="card-head">
+    <span class="badge" id="badge">–</span>
+    <span class="clue-txt" id="clue-txt"></span>
+  </div>
+  <div class="boxes" id="boxes"></div>
+  <div class="fb" id="fb"></div>
+</div>
+
+<div class="reveal" id="reveal">
+  <div class="emo">🎉 ✈️ 🎊</div>
+  <p>La parola nascosta è…</p>
+  <div class="reveal-word">VALENCIA</div>
+  <p>Sì tesoro, è lì che si festeggia il tuo addio al nubilato! 🌞🥂💃</p>
+  <p class="tag">Preparati — sarà indimenticabile! 💍🌹</p>
+  <div class="emo" style="margin-top:14px">🥳🎀🥂</div>
+</div>
+
+<script>
+/* ─── Data ─────────────────────────────────────────────────────────────── */
+const ROWS = 8, COLS = 10, VC = 5;
+
+const WORDS = [
+  {n:1, w:'VINO',    r:0, c:5, clue:"Ormai ne sei diventata un'esperta"},
+  {n:2, w:'RUNWAY',  r:1, c:1, clue:"La rivista di Miranda"},
+  {n:3, w:'COLLEGE', r:2, c:3, clue:"St Cross era il tuo a Oxford"},
+  {n:4, w:'CARTIER', r:3, c:0, clue:"La tiara che Kate ha indossato per il matrimonio"},
+  {n:5, w:'ANELLO',  r:4, c:4, clue:"Lo avrai al dito per sempre da Settembre"},
+  {n:6, w:'CHOO',    r:5, c:5, clue:"Il Jimmy delle tue scarpe preferite"},
+  {n:7, w:'MINI',    r:6, c:4, clue:"Il tuo soprannome secondo Cristiano"},
+  {n:8, w:'DALE',    r:7, c:4, clue:"Il grido di guerra di Pitbull (dale!)"},
+];
+
+/* ─── Cell metadata ─────────────────────────────────────────────────────── */
+const meta = {};
+WORDS.forEach(({n, w, r, c}) => {
+  for (let i = 0; i < w.length; i++) {
+    const k = `${r},${c+i}`;
+    if (!meta[k]) meta[k] = {letter: w[i], isVC: c+i === VC};
+    if (i === 0) meta[k].num = n;
+  }
+});
+
+/* ─── Build grid DOM ────────────────────────────────────────────────────── */
+const gridEl = document.getElementById('grid');
+const cells  = {};   // k → { el, ltrEl }
+
+for (let r = 0; r < ROWS; r++) {
+  for (let c = 0; c < COLS; c++) {
+    const k   = `${r},${c}`;
+    const div = document.createElement('div');
+    div.className = 'cell';
+    if (meta[k]) {
+      if (meta[k].isVC) div.classList.add('vc');
+      if (meta[k].num) {
+        const nm = document.createElement('span');
+        nm.className = 'num';
+        nm.textContent = meta[k].num;
+        div.appendChild(nm);
+      }
+      const lt = document.createElement('span');
+      lt.className = 'ltr';
+      div.appendChild(lt);
+      cells[k] = {el: div, ltrEl: lt};
+    } else {
+      div.classList.add('blk');
+    }
+    gridEl.appendChild(div);
+  }
+}
+
+/* ─── Progress dots ─────────────────────────────────────────────────────── */
+const dotsEl  = document.getElementById('dots');
+const dotEls  = Array.from({length: 8}, () => {
+  const d = document.createElement('div');
+  d.className = 'dot';
+  dotsEl.appendChild(d);
+  return d;
+});
+
+function updateDots(done) {
+  dotEls.forEach((d, i) => {
+    d.className = 'dot' + (i < done ? ' done' : i === done && done < 8 ? ' cur' : '');
+  });
+  document.getElementById('prog-lbl').textContent = `${done}/8`;
+}
+
+/* ─── Game state ─────────────────────────────────────────────────────────── */
+const order  = shuffle([0,1,2,3,4,5,6,7]);
+let step     = 0;
+let cur      = null;
+let boxEls   = [];
+let locked   = false;
+
+/* ─── Highlight helpers ─────────────────────────────────────────────────── */
+function setHL(word, on) {
+  for (let i = 0; i < word.w.length; i++) {
+    const k = `${word.r},${word.c+i}`;
+    if (cells[k]) cells[k].el.classList.toggle('act', on);
+  }
+}
+
+function lockWord(word) {
+  for (let i = 0; i < word.w.length; i++) {
+    const k = `${word.r},${word.c+i}`;
+    if (!cells[k]) continue;
+    cells[k].el.classList.remove('act');
+    cells[k].el.classList.add('slv');
+    cells[k].ltrEl.textContent = word.w[i];
+    cells[k].ltrEl.classList.remove('pop');
+    // Force reflow to restart animation
+    void cells[k].ltrEl.offsetWidth;
+    cells[k].ltrEl.classList.add('pop');
+  }
+}
+
+/* ─── Step controller ───────────────────────────────────────────────────── */
+function showStep(s) {
+  if (s >= 8) { finish(); return; }
+  cur    = WORDS[order[s]];
+  locked = false;
+
+  WORDS.forEach(w => setHL(w, false));
+  setHL(cur, true);
+  updateDots(s);
+
+  const card = document.getElementById('card');
+  card.classList.add('off');
+
+  setTimeout(() => {
+    document.getElementById('badge').textContent    = `${cur.n} →`;
+    document.getElementById('clue-txt').textContent = cur.clue;
+    setFb('', false);
+    buildBoxes(cur);
+    card.classList.remove('off');
+    setTimeout(() => {
+      if (boxEls[0]) boxEls[0].focus();
+      card.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    }, 180);
+  }, 230);
+}
+
+/* ─── Letter boxes ──────────────────────────────────────────────────────── */
+function buildBoxes(word) {
+  const cont = document.getElementById('boxes');
+  cont.innerHTML = '';
+  cont.style.setProperty('--bl', word.w.length);
+  boxEls = [];
+
+  word.w.split('').forEach((_, i) => {
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.maxLength = 1;
+    inp.inputMode = 'text';
+    inp.setAttribute('autocapitalize', 'characters');
+    inp.setAttribute('autocomplete',   'off');
+    inp.setAttribute('autocorrect',    'off');
+    inp.setAttribute('spellcheck',     'false');
+    inp.className = 'box';
+
+    inp.addEventListener('input', () => {
+      if (locked) return;
+      const v = inp.value.toUpperCase().replace(/[^A-Z]/g, '');
+      inp.value = v ? v.slice(-1) : '';
+      inp.classList.toggle('filled', !!inp.value);
+
+      // Live-update grid cell
+      const k = `${cur.r},${cur.c+i}`;
+      if (cells[k]) cells[k].ltrEl.textContent = inp.value;
+
+      if (inp.value) {
+        if (i < word.w.length - 1) boxEls[i+1].focus();
+        else { inp.blur(); setTimeout(validate, 160); }
+      }
+    });
+
+    inp.addEventListener('keydown', e => {
+      if (locked) return;
+      if (e.key === 'Backspace' && !inp.value && i > 0) {
+        const prev = boxEls[i-1];
+        prev.value = ''; prev.classList.remove('filled');
+        const k = `${cur.r},${cur.c+i-1}`;
+        if (cells[k]) cells[k].ltrEl.textContent = '';
+        prev.focus();
+        e.preventDefault();
+      }
+      if (e.key === 'Enter') validate();
+    });
+
+    cont.appendChild(inp);
+    boxEls.push(inp);
+  });
+}
+
+/* ─── Validate ──────────────────────────────────────────────────────────── */
+function validate() {
+  if (locked || !cur) return;
+  const typed = boxEls.map(b => b.value.toUpperCase()).join('');
+  if (typed.length < cur.w.length) {
+    const fi = boxEls.findIndex(b => !b.value);
+    if (fi >= 0) boxEls[fi].focus();
+    return;
+  }
+
+  if (typed === cur.w) {
+    /* ── Correct ── */
+    locked = true;
+    boxEls.forEach(b => { b.classList.remove('filled'); b.classList.add('ok'); });
+    setFb('✓ Esatto!', true);
+    lockWord(cur);
+    sparkle();
+    step++;
+    updateDots(step);
+    setTimeout(() => showStep(step), 1500);
+
+  } else {
+    /* ── Wrong ── */
+    boxEls.forEach(b => b.classList.add('err'));
+    setFb('Non è corretto, riprova! 🤔', false);
+    const cont = document.getElementById('boxes');
+    cont.classList.add('shk');
+    setTimeout(() => {
+      cont.classList.remove('shk');
+      boxEls.forEach((b, i) => {
+        b.classList.remove('err','filled');
+        b.value = '';
+        const k = `${cur.r},${cur.c+i}`;
+        if (cells[k]) cells[k].ltrEl.textContent = '';
+      });
+      setFb('', false);
+      boxEls[0].focus();
+    }, 700);
+  }
+}
+
+function setFb(msg, ok) {
+  const el = document.getElementById('fb');
+  el.textContent = msg;
+  el.className = 'fb' + (ok ? ' ok' : '');
+}
+
+/* ─── Finish ─────────────────────────────────────────────────────────────── */
+function finish() {
+  WORDS.forEach(w => setHL(w, false));
+  updateDots(8);
+  document.getElementById('card').classList.add('off');
+  setTimeout(() => {
+    const rev = document.getElementById('reveal');
+    rev.classList.add('on');
+    bigConfetti();
+    setTimeout(() => rev.scrollIntoView({behavior:'smooth', block:'start'}), 220);
+  }, 700);
+}
+
+/* ─── Confetti ───────────────────────────────────────────────────────────── */
+function spawn(n, emojis, lo, hi, maxDur) {
+  const el = document.getElementById('cfx');
+  el.classList.add('on');
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('div');
+    p.className = 'cp';
+    p.textContent = emojis[i % emojis.length];
+    p.style.left            = lo + Math.random()*(hi-lo) + 'vw';
+    p.style.animationDuration = (0.8 + Math.random()*maxDur) + 's';
+    p.style.animationDelay    = Math.random()*0.3 + 's';
+    el.appendChild(p);
+  }
+  setTimeout(() => { el.classList.remove('on'); el.innerHTML = ''; }, (maxDur+1)*1000);
+}
+
+function sparkle()     { spawn(10, ['✨','💕','⭐','🌸','💫'], 20, 80, 1.2); }
+function bigConfetti() {
+  const el = document.getElementById('cfx');
+  el.innerHTML = ''; el.classList.add('on');
+  const emojis = ['🎉','💍','🥂','✨','💕','🌹','🎊','💎','🌸','🥳'];
+  for (let i = 0; i < 45; i++) {
+    const p = document.createElement('div');
+    p.className = 'cp';
+    p.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    p.style.left              = Math.random()*100 + 'vw';
+    p.style.animationDuration = (1.5 + Math.random()*2) + 's';
+    p.style.animationDelay    = Math.random()*1.5 + 's';
+    el.appendChild(p);
+  }
+  setTimeout(() => el.classList.remove('on'), 6000);
+}
+
+/* ─── Utils ──────────────────────────────────────────────────────────────── */
+function shuffle(a) {
+  for (let i = a.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+/* ─── Go! ────────────────────────────────────────────────────────────────── */
+showStep(0);
+</script>
+</body>
+</html>
